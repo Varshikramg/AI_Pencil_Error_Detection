@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pencil Sketch Error Detector</title>
+  <style>
+    :root {
+      --bg: #0e1726;
+      --panel: #162338;
+      --panel-2: #1d2f4d;
+      --text: #eef4ff;
+      --muted: #9ab0cf;
+      --accent: #4dd0a8;
+      --warn: #ffb454;
+      --danger: #ff5d5d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: radial-gradient(circle at top, #1d3354 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .page {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    .hero {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 3.5rem);
+    }
+    .hero p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 760px;
+      line-height: 1.5;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 20px;
+    }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      padding: 18px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    }
+    .video-wrap {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #08111d;
+      aspect-ratio: 16 / 9;
+    }
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .stack {
+      display: grid;
+      gap: 16px;
+    }
+    .upload {
+      display: grid;
+      gap: 8px;
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.04);
+    }
+    input[type="file"] {
+      color: var(--muted);
+    }
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 18px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .primary { background: var(--accent); color: #07131f; }
+    .secondary { background: var(--panel-2); color: var(--text); }
+    .danger { background: var(--danger); color: white; }
+    .stats {
+      display: grid;
+      gap: 14px;
+    }
+    .stat {
+      background: rgba(255,255,255,0.04);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .label {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 8px;
+    }
+    .value {
+      font-size: 1.5rem;
+      font-weight: 700;
+    }
+    .hint {
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+    .small {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .viewer {
+      display: grid;
+      gap: 8px;
+    }
+    .viewer-title {
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    .viewer img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: contain;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      padding: 8px;
+    }
+    .issues {
+      display: grid;
+      gap: 10px;
+    }
+    .issue {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.04);
+      border-left: 4px solid var(--danger);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <section class="hero">
+      <h1>Pencil Sketch Error Detector</h1>
+      <p>Upload a correct reference sketch, then compare a live camera frame or an uploaded drawing. The app aligns the drawing first so zoom and rotation do not count as errors, then marks real mistakes in red.</p>
+    </section>
+
+    <section class="layout">
+      <div class="card stack">
+        <div class="upload">
+          <label for="referenceInput">Reference Sketch</label>
+          <input id="referenceInput" type="file" accept="image/*">
+          <div class="small" id="referenceStatus">No reference image selected.</div>
+        </div>
+        <div class="upload">
+          <label for="sketchInput">Drawing To Check</label>
+          <div class="small" id="sketchStatus">No drawing uploaded yet. Use the camera or upload a sketch.</div>
+        </div>
+        <div class="compare-grid">
+          <div class="viewer">
+            <div class="viewer-title">Reference Preview</div>
+            <img id="referencePreview" alt="Reference preview">
+          </div>
+          <div class="viewer">
+            <div class="viewer-title">Uploaded Sketch Preview</div>
+            <img id="sketchPreview" alt="Sketch preview">
+          </div>
+        </div>
+        <div class="video-wrap">
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
+        <div class="controls">
+          <button class="primary" id="startBtn">Start Camera</button>
+          <button class="primary" id="checkBtn">Check Drawing</button>
+          <button class="secondary" id="uploadSketchBtn">Use Uploaded Sketch</button>
+          <input id="sketchInput" type="file" accept="image/*" hidden>
+          <button class="secondary" id="stopBtn">Stop</button>
+        </div>
+      </div>
+
+      <div class="card stats">
+        <div class="stat">
+          <div class="label">Issues Found</div>
+          <div class="value" id="predictionValue">0</div>
+        </div>
+        <div class="stat">
+          <div class="label">Error Coverage</div>
+          <div class="value" id="confidenceValue">0.00%</div>
+        </div>
+        <div class="stat">
+          <div class="label">Structure Score</div>
+          <div class="value" id="scoreValue">0.000</div>
+        </div>
+        <div class="issues" id="issuesList"></div>
+        <div class="hint" id="statusText">Step 1: upload the correct reference. Step 2: either start the camera and press Check Drawing, or click Use Uploaded Sketch and select the drawing to compare.</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const video = document.getElementById("video");
+    const overlay = document.getElementById("overlay");
+    const ctx = overlay.getContext("2d");
+    const predictionValue = document.getElementById("predictionValue");
+    const confidenceValue = document.getElementById("confidenceValue");
+    const scoreValue = document.getElementById("scoreValue");
+    const statusText = document.getElementById("statusText");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const checkBtn = document.getElementById("checkBtn");
+    const referenceInput = document.getElementById("referenceInput");
+    const sketchInput = document.getElementById("sketchInput");
+    const uploadSketchBtn = document.getElementById("uploadSketchBtn");
+    const referenceStatus = document.getElementById("referenceStatus");
+    const sketchStatus = document.getElementById("sketchStatus");
+    const referencePreview = document.getElementById("referencePreview");
+    const sketchPreview = document.getElementById("sketchPreview");
+    const issuesList = document.getElementById("issuesList");
+
+    let stream = null;
+    let referenceImage = null;
+    let uploadedSketch = null;
+
+    referencePreview.style.display = "none";
+    sketchPreview.style.display = "none";
+
+    function clearOverlay() {
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+    }
+
+    function fitCanvas() {
+      overlay.width = video.videoWidth || video.clientWidth;
+      overlay.height = video.videoHeight || video.clientHeight;
+    }
+
+    function drawOverlayImage(dataUrl) {
+      fitCanvas();
+      clearOverlay();
+      const image = new Image();
+      image.onload = () => {
+        ctx.drawImage(image, 0, 0, overlay.width, overlay.height);
+      };
+      image.src = dataUrl;
+    }
+
+    function renderIssues(issues) {
+      issuesList.innerHTML = "";
+      if (!issues || !issues.length) {
+        const div = document.createElement("div");
+        div.className = "small";
+        div.textContent = "No drawing issues found yet.";
+        issuesList.appendChild(div);
+        return;
+      }
+      issues.forEach((issue, index) => {
+        const div = document.createElement("div");
+        div.className = "issue";
+        div.textContent = `Issue ${index + 1}: ${issue.label}`;
+        issuesList.appendChild(div);
+      });
+    }
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function captureCurrentFrame() {
+      if (!stream || video.readyState < 2) {
+        throw new Error("Camera is not ready.");
+      }
+      const capture = document.createElement("canvas");
+      capture.width = video.videoWidth;
+      capture.height = video.videoHeight;
+      const captureCtx = capture.getContext("2d");
+      captureCtx.drawImage(video, 0, 0, capture.width, capture.height);
+      return capture.toDataURL("image/jpeg", 0.9);
+    }
+
+    async function compareDrawing(imageData) {
+      if (!referenceImage) {
+        statusText.textContent = "Please upload a correct reference sketch first.";
+        return;
+      }
+
+      try {
+        const res = await fetch("/compare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reference: referenceImage, image: imageData })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          statusText.textContent = data.error || "Prediction failed.";
+          return;
+        }
+
+        predictionValue.textContent = String(data.issues_found);
+        confidenceValue.textContent = `${Number(data.error_percent).toFixed(2)}%`;
+        scoreValue.textContent = Number(data.structure_score).toFixed(3);
+        renderIssues(data.issues);
+        statusText.textContent = data.issues_found
+          ? "Drawing mistakes found and marked in red."
+          : "No major drawing mistakes found.";
+        drawOverlayImage(data.overlay);
+      } catch (error) {
+        statusText.textContent = "Server connection failed.";
+      }
+    }
+
+    async function startCamera() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        video.srcObject = stream;
+        await video.play();
+        fitCanvas();
+        statusText.textContent = "Camera connected.";
+      } catch (error) {
+        statusText.textContent = "Camera permission was denied or unavailable.";
+      }
+    }
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      clearOverlay();
+      statusText.textContent = uploadedSketch
+        ? "Camera stopped. Uploaded sketch is still ready for comparison."
+        : "Camera stopped.";
+    }
+
+    referenceInput.addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      referenceImage = await fileToDataUrl(file);
+      referenceStatus.textContent = `Reference loaded: ${file.name}`;
+      referencePreview.src = referenceImage;
+      referencePreview.style.display = "block";
+      statusText.textContent = "Reference image ready. Now upload the sketch to check, or start the camera.";
+    });
+
+    checkBtn.addEventListener("click", async () => {
+      try {
+        if (!stream) {
+          statusText.textContent = "Camera is not started. Click Start Camera, or use Use Uploaded Sketch.";
+          return;
+        }
+        const frame = await captureCurrentFrame();
+        await compareDrawing(frame);
+      } catch (error) {
+        statusText.textContent = error.message || "Could not capture the current frame.";
+      }
+    });
+
+    uploadSketchBtn.addEventListener("click", () => sketchInput.click());
+    sketchInput.addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const dataUrl = await fileToDataUrl(file);
+      uploadedSketch = dataUrl;
+      sketchStatus.textContent = `Drawing loaded: ${file.name}`;
+      sketchPreview.src = dataUrl;
+      sketchPreview.style.display = "block";
+      statusText.textContent = "Uploaded drawing ready. Comparing now.";
+      await compareDrawing(dataUrl);
+    });
+
+    startBtn.addEventListener("click", startCamera);
+    stopBtn.addEventListener("click", stopCamera);
+    window.addEventListener("beforeunload", stopCamera);
+    renderIssues([]);
+  </script>
+</body>
+</html>
